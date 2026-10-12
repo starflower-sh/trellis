@@ -6,12 +6,13 @@ use serde::Deserialize;
 use colored::Colorize;
 use dotenv::dotenv;
 
-use crate::create::handle_create;
+use crate::{create::handle_create, exit::graceful_shutdown};
 
 pub mod setup_queries;
 pub mod apply;
 pub mod test;
 pub mod create;
+pub mod exit;
 
 #[derive(Deserialize)]
 struct Config {
@@ -40,7 +41,7 @@ struct Superuser {
 struct Role {
     name: String,
     password: String,
-    login: bool,
+    login: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -53,8 +54,8 @@ struct RoleGroup {
 struct Database {
     name: String,
     owner: String,
-    schema_dump_file: String,
-    migrations_dir: String,
+    schema_dump_file: Option<String>,
+    migrations_dir: Option<String>,
     extensions: Option<Vec<String>>,
     schemas: Option<Vec<Schema>>,
 }
@@ -166,7 +167,7 @@ async fn main() -> Result<()> {
         },
     };
 
-    let mut postgresql = if serve {
+    let postgresql = if serve {
         println!(
             "Starting a {} Postgres server",
             if temp_db { "temporary" } else { "persistent" }.cyan(),
@@ -234,14 +235,9 @@ async fn main() -> Result<()> {
     if serve & !args.test {
         println!("Postgres server ready to accept connections");
         tokio::signal::ctrl_c().await?;
-        println!("Gracefully shutting down postgres server");
     }
-
-    main_pool.close().await;
-
-    if let Some(postgresql) = postgresql.as_mut() {
-        postgresql.stop().await?;
-    }
+    
+    graceful_shutdown(postgresql, main_pool).await?;
 
     Ok(())
 }

@@ -2,6 +2,7 @@ use colored::Colorize;
 use postgresql_embedded::{PostgreSQL, Result};
 use sqlx::PgPool;
 
+use crate::exit::graceful_shutdown;
 use crate::setup_queries::{
     assign_db_ownership, create_database, create_database_role, create_extension, create_schema, create_tracking_tables, grant_role_membership, grant_schema_privilege, is_schema_change_applied, mark_schema_change_applied, set_database_role_login
 };
@@ -38,6 +39,7 @@ pub(crate) async fn handle_apply(
             Ok(password) => password,
             Err(err) => {
                 eprintln!("Failed to parse database owner password:\n{}", err);
+                graceful_shutdown(postgresql.cloned(), main_pool.clone()).await?;
                 std::process::exit(1);
             },
         };
@@ -124,25 +126,43 @@ pub(crate) async fn handle_apply(
         }
 
         if args.schema {
-            apply_schema_dump(&pool, database).await?;
+            apply_schema_dump(postgresql, &main_pool, &pool, database).await?;
         } else {
             create_tracking_tables(&pool).await?;
         }
 
         match args.migration {
             Some(MigrationAction::Up) => {
+                let migrations_dir = match &database.migrations_dir {
+                    Some(dir) => dir,
+                    None => {
+                        eprintln!("Unable to apply migrations: migrations_dir configuration is missing from Trellis config.");
+                        graceful_shutdown(postgresql.cloned(), main_pool.clone()).await?;
+                        std::process::exit(1);
+                    }
+                };
+
                 apply_migrations(
                     &pool,
                     &database.name,
-                    &database.migrations_dir,
+                    migrations_dir,
                 )
                 .await?;
             }
             Some(MigrationAction::Rollback) => {
+                let migrations_dir = match &database.migrations_dir {
+                    Some(dir) => dir,
+                    None => {
+                        eprintln!("Unable to apply migrations: migrations_dir configuration is missing from Trellis config.");
+                        graceful_shutdown(postgresql.cloned(), main_pool.clone()).await?;
+                        std::process::exit(1);
+                    }
+                };
+
                 rollback_migration(
                     &pool,
                     &database.name,
-                    &database.migrations_dir,
+                    migrations_dir
                 )
                 .await?;
             }
@@ -165,12 +185,13 @@ pub(crate) async fn apply_config(
             Ok(password) => password,
             Err(err) => {
                 eprintln!("Failed to parse database owner password:\n{}", err);
+                graceful_shutdown(postgresql.cloned(), main_pool.clone()).await?;
                 std::process::exit(1);
             },
         };
 
         create_database_role(main_pool, &role.name, &role_password).await?;
-        set_database_role_login(main_pool, &role.name, role.login).await?;
+        set_database_role_login(main_pool, &role.name, role.login.unwrap_or(false)).await?;
     }
 
     if let Some(role_groups) = &config.role_groups {
@@ -209,13 +230,23 @@ pub(crate) async fn apply_config(
 }
 
 async fn apply_schema_dump(
+    postgresql: Option<&PostgreSQL>,
+    main_pool: &PgPool,
     pool: &PgPool,
     database: &Database,
 ) -> Result<()> {
     let schema_dump_timestamp = 0;
     let schema_dump_description = "schema_dump";
+    let schema_dump_file = match &database.schema_dump_file {
+        Some(dir) => dir,
+        None => {
+            eprintln!("Unable to apply schema: schema_dump_file configuration is missing from Trellis config.");
+            graceful_shutdown(postgresql.cloned(), main_pool.clone()).await?;
+            std::process::exit(1);
+        }
+    };
 
-    let schema = std::fs::read_to_string(&database.schema_dump_file)?
+    let schema = std::fs::read_to_string(schema_dump_file)?
         .lines()
         .filter(|line| {
             !matches!(
