@@ -1,6 +1,6 @@
 use colored::Colorize;
 use postgresql_embedded::{PostgreSQL, Result};
-use sqlx::PgPool;
+use sqlx::{AssertSqlSafe, PgPool};
 
 use crate::exit::graceful_shutdown;
 use crate::setup_queries::{
@@ -259,7 +259,7 @@ async fn apply_schema_dump(
 
     if !is_schema_change_applied(pool, schema_dump_timestamp).await? {
         println!("Database {}: Applying schema", database.name.cyan());
-        sqlx::raw_sql(&schema).execute(pool).await?;
+        sqlx::raw_sql(AssertSqlSafe(schema)).execute(pool).await?;
         create_tracking_tables(pool).await?;
         mark_schema_change_applied(
             pool,
@@ -369,7 +369,7 @@ pub async fn apply_migrations(
             description.cyan(),
         );
 
-        sqlx::raw_sql(&sql)
+        sqlx::raw_sql(AssertSqlSafe(sql))
             .execute(&mut *transaction)
             .await?;
 
@@ -439,7 +439,7 @@ pub async fn rollback_migration(
         description.cyan(),
     );
 
-    sqlx::raw_sql(&sql)
+    sqlx::raw_sql(AssertSqlSafe(sql))
         .execute(&mut *transaction)
         .await?;
 

@@ -1,4 +1,4 @@
-use sqlx::{Pool, Postgres};
+use sqlx::{AssertSqlSafe, Pool, Postgres};
 use colored::Colorize;
 
 pub async fn create_tracking_tables(
@@ -120,7 +120,7 @@ pub async fn create_database_role(
         .fetch_one(&mut *conn)
         .await?;
 
-        sqlx::raw_sql(&statement)
+        sqlx::raw_sql(AssertSqlSafe(statement))
             .execute(&mut *conn)
             .await?;
     } else {
@@ -157,7 +157,7 @@ pub async fn set_database_role_login(
     .fetch_one(&mut *conn)
     .await?;
 
-    sqlx::raw_sql(&statement)
+    sqlx::raw_sql(AssertSqlSafe(statement))
         .execute(&mut *conn)
         .await?;
 
@@ -188,7 +188,7 @@ pub async fn create_database(
     .fetch_one(&mut *conn)
     .await?;
 
-    sqlx::raw_sql(&statement)
+    sqlx::raw_sql(AssertSqlSafe(statement))
         .execute(&mut *conn)
         .await?;
 
@@ -218,7 +218,7 @@ pub async fn assign_db_ownership(
     .fetch_one(&mut *conn)
     .await?;
 
-    sqlx::raw_sql(&statement)
+    sqlx::raw_sql(AssertSqlSafe(statement))
         .execute(&mut *conn)
         .await?;
 
@@ -246,7 +246,7 @@ pub async fn create_extension(
     .fetch_one(&mut *conn)
     .await?;
 
-    sqlx::raw_sql(&statement)
+    sqlx::raw_sql(AssertSqlSafe(statement))
         .execute(&mut *conn)
         .await?;
 
@@ -278,7 +278,7 @@ pub async fn create_schema(
     .fetch_one(&mut *conn)
     .await?;
 
-    sqlx::raw_sql(&statement)
+    sqlx::raw_sql(AssertSqlSafe(statement))
         .execute(&mut *conn)
         .await?;
 
@@ -313,7 +313,7 @@ pub async fn grant_schema_privilege(
     .fetch_one(&mut *conn)
     .await?;
 
-    sqlx::raw_sql(&statement)
+    sqlx::raw_sql(AssertSqlSafe(statement))
         .execute(&mut *conn)
         .await?;
 
@@ -344,7 +344,7 @@ pub async fn grant_role_membership(
     .fetch_one(&mut *conn)
     .await?;
 
-    sqlx::raw_sql(&statement)
+    sqlx::raw_sql(AssertSqlSafe(statement))
         .execute(&mut *conn)
         .await?;
 
